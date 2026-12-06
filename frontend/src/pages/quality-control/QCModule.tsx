@@ -34,6 +34,40 @@ export const QCModule: React.FC = () => {
   const [mConn, setMConn] = useState('HL7 / TCP');
   const [mEndpoint, setMEndpoint] = useState('192.168.1.50:5000');
 
+  const [integrationStatus, setIntegrationStatus] = useState<any>(null);
+  const [mappings, setMappings] = useState<any[]>([]);
+  const [messages, setMessages] = useState<any[]>([]);
+  const [showMapModal, setShowMapModal] = useState(false);
+  const [mapMachineId, setMapMachineId] = useState('');
+  const [mapCode, setMapCode] = useState('');
+  const [mapParamId, setMapParamId] = useState('');
+  const [showIngestModal, setShowIngestModal] = useState(false);
+  const [ingestMachineId, setIngestMachineId] = useState('');
+  const [ingestProto, setIngestProto] = useState('HL7');
+  const [ingestPayload, setIngestPayload] = useState(
+    'MSH|^~\\&|ANALYZER|LAB|LABFLOW|LAB|20261206||ORU^R01|1001|P|2.3\nOBR|1||LAB-2611-0001-CBC|CBC\nOBX|1|NM|HGB||13.8|g/dL'
+  );
+
+  const loadMachines = async () => {
+    const [mData, st, mp, msgs, prms] = await Promise.all([
+      apiFetch<any>('/qc/machines'),
+      apiFetch<any>('/machine-integration/status').catch(() => null),
+      apiFetch<any[]>('/machine-integration/mappings').catch(() => []),
+      apiFetch<any[]>('/machine-integration/messages').catch(() => []),
+      params.length ? Promise.resolve(params) : apiFetch<any[]>('/msds/parameters').catch(() => []),
+    ]);
+    setMachinesData(mData);
+    setIntegrationStatus(st);
+    setMappings(mp || []);
+    setMessages(msgs || []);
+    if (!params.length && prms?.length) setParams(prms);
+    if (mData?.machines?.length) {
+      if (!mapMachineId) setMapMachineId(String(mData.machines[0].id));
+      if (!ingestMachineId) setIngestMachineId(String(mData.machines[0].id));
+    }
+    if (prms?.length && !mapParamId) setMapParamId(String(prms[0].id));
+  };
+
   const loadRuns = async () => {
     const [l, r, p] = await Promise.all([
       apiFetch<any[]>('/qc/lots'),
@@ -54,7 +88,7 @@ export const QCModule: React.FC = () => {
       apiFetch<any[]>('/qc/runs').then(setRuns);
     }
     if (activeSub === 'equipment') apiFetch<any[]>('/qc/equipment').then(setEquipment);
-    if (activeSub === 'machines') apiFetch('/qc/machines').then(setMachinesData);
+    if (activeSub === 'machines') loadMachines();
   }, [activeSub]);
 
   if (activeSub === 'summary') {
@@ -180,35 +214,178 @@ export const QCModule: React.FC = () => {
   if (activeSub === 'machines') {
     return (
       <div>
-        <div className="between" style={{ marginBottom: 12 }}>
-          <h1 style={{ margin: 0 }}>Machines &amp; Gateway</h1>
-          <button type="button" className="primary" onClick={() => setShowMachModal(true)}>
-            + Add Machine / Analyzer
-          </button>
+        <div className="between" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+          <div>
+            <h1 style={{ margin: 0 }}>Machines &amp; Gateway</h1>
+            <div className="sub" style={{ marginBottom: 0 }}>
+              HL7 / ASTM analyzer connections, test code mappings, live ingestion &amp; exception resolution
+            </div>
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" onClick={() => setShowIngestModal(true)}>
+              Simulate / Ingest HL7-ASTM
+            </button>
+            <button type="button" onClick={() => setShowMapModal(true)}>
+              + Parameter Mapping
+            </button>
+            <button type="button" className="primary" onClick={() => setShowMachModal(true)}>
+              + Add Machine / Analyzer
+            </button>
+          </div>
         </div>
-        <div className="panel">
+
+        {integrationStatus && (
+          <div className="grid-4" style={{ marginBottom: 12 }}>
+            <div className="kpi"><div className="kpi-label">Analyzers</div><div className="kpi-val">{integrationStatus.total_machines}</div></div>
+            <div className="kpi"><div className="kpi-label">Online</div><div className="kpi-val">{integrationStatus.online_machines}</div></div>
+            <div className="kpi"><div className="kpi-label">Code Mappings</div><div className="kpi-val">{integrationStatus.mappings_count}</div></div>
+            <div className="kpi"><div className="kpi-label">Pending Exceptions</div><div className="kpi-val">{integrationStatus.pending_exceptions}</div></div>
+          </div>
+        )}
+
+        <div className="panel" style={{ marginBottom: 12 }}>
+          <h3 style={{ marginTop: 0 }}>Connected Analyzers</h3>
           <table>
-            <thead><tr><th>Analyzer</th><th>Connection</th><th>Endpoint</th><th>Status</th><th>Last Heartbeat</th><th>Action</th></tr></thead>
+            <thead><tr><th>Analyzer</th><th>Connection</th><th>Endpoint</th><th>Status</th><th>Last Heartbeat</th><th>Actions</th></tr></thead>
             <tbody>
               {machinesData.machines.map((m: any) => (
                 <tr key={m.id}>
                   <td><strong>{m.name}</strong></td>
                   <td>{m.connection_type}</td>
                   <td><code>{m.endpoint}</code></td>
-                  <td><span className="tag green">{m.status}</span></td>
+                  <td><span className={`tag ${m.status === 'Online' ? 'green' : 'amber'}`}>{m.status}</span></td>
                   <td>{formatDateTime(m.last_heartbeat)}</td>
-                  <td>
+                  <td className="row" style={{ gap: 6 }}>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={async () => {
+                        await apiFetch(`/machine-integration/machines/${m.id}/heartbeat`, { method: 'POST' });
+                        showToast(`Heartbeat recorded for ${m.name}`);
+                        loadMachines();
+                      }}
+                    >
+                      Ping
+                    </button>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={async () => {
+                        const nextStatus = m.status === 'Online' ? 'Offline' : 'Online';
+                        await apiFetch(`/machine-integration/machines/${m.id}/status`, {
+                          method: 'PATCH',
+                          body: JSON.stringify({ status: nextStatus }),
+                        });
+                        showToast(`${m.name} marked ${nextStatus}`);
+                        loadMachines();
+                      }}
+                    >
+                      {m.status === 'Online' ? 'Set Offline' : 'Set Online'}
+                    </button>
                     <button
                       type="button"
                       className="small danger"
                       onClick={async () => {
                         await apiFetch(`/qc/machines/${m.id}`, { method: 'DELETE' });
                         showToast('Machine deleted');
-                        apiFetch('/qc/machines').then(setMachinesData);
+                        loadMachines();
                       }}
                     >
                       Delete
                     </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="grid-2" style={{ gap: 12, marginBottom: 12 }}>
+          <div className="panel">
+            <div className="between" style={{ marginBottom: 8 }}>
+              <h3 style={{ margin: 0 }}>Analyzer Parameter Mappings</h3>
+              <button type="button" className="small" onClick={() => setShowMapModal(true)}>+ Add</button>
+            </div>
+            <table>
+              <thead><tr><th>Analyzer</th><th>Machine Code</th><th>Lab Parameter</th><th>Action</th></tr></thead>
+              <tbody>
+                {mappings.length === 0 ? (
+                  <tr><td colSpan={4} className="muted">No custom mappings yet (auto-matches parameter code/name).</td></tr>
+                ) : mappings.map((mp: any) => (
+                  <tr key={mp.id}>
+                    <td>{mp.machine_name}</td>
+                    <td><code>{mp.machine_code}</code></td>
+                    <td>{mp.parameter_name}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="small danger"
+                        onClick={async () => {
+                          await apiFetch(`/machine-integration/mappings/${mp.id}`, { method: 'DELETE' });
+                          showToast('Mapping deleted');
+                          loadMachines();
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="panel">
+            <h3 style={{ marginTop: 0 }}>Recent Ingested Messages</h3>
+            <table>
+              <thead><tr><th>Time</th><th>Protocol</th><th>Barcode</th><th>Status</th><th>Summary</th></tr></thead>
+              <tbody>
+                {messages.length === 0 ? (
+                  <tr><td colSpan={5} className="muted">No analyzer messages ingested yet.</td></tr>
+                ) : messages.slice(0, 10).map((msg: any) => (
+                  <tr key={msg.id}>
+                    <td>{formatDateTime(msg.received_at)}</td>
+                    <td><span className="tag">{msg.protocol}</span></td>
+                    <td><code>{msg.barcode || '—'}</code></td>
+                    <td><span className={`tag ${msg.status === 'Processed' ? 'green' : 'red'}`}>{msg.status}</span></td>
+                    <td>{msg.summary}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3 style={{ marginTop: 0 }}>Machine Exceptions</h3>
+          <table>
+            <thead><tr><th>Time</th><th>Type</th><th>Payload</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {(machinesData.exceptions || []).length === 0 ? (
+                <tr><td colSpan={5} className="muted">No machine exceptions logged.</td></tr>
+              ) : machinesData.exceptions.map((ex: any) => (
+                <tr key={ex.id}>
+                  <td>{formatDateTime(ex.created_at)}</td>
+                  <td><strong>{ex.exception_type}</strong></td>
+                  <td><code style={{ fontSize: 11 }}>{String(ex.raw_payload).slice(0, 80)}</code></td>
+                  <td><span className={`tag ${ex.status === 'Resolved' ? 'green' : 'red'}`}>{ex.status}</span></td>
+                  <td>
+                    {ex.status !== 'Resolved' && (
+                      <button
+                        type="button"
+                        className="small primary"
+                        onClick={async () => {
+                          await apiFetch(`/machine-integration/exceptions/${ex.id}/resolve`, {
+                            method: 'POST',
+                            body: JSON.stringify({ resolution: 'Resolved from Machines & Gateway' }),
+                          });
+                          showToast('Exception marked resolved');
+                          loadMachines();
+                        }}
+                      >
+                        Resolve
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -242,10 +419,145 @@ export const QCModule: React.FC = () => {
                     showToast('Machine added');
                     setMName('');
                     setShowMachModal(false);
-                    apiFetch('/qc/machines').then(setMachinesData);
+                    loadMachines();
                   }}
                 >
                   Save Machine
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showMapModal && (
+          <div className="modal-backdrop" onClick={() => setShowMapModal(false)}>
+            <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+              <div className="between" style={{ marginBottom: 12 }}>
+                <h3 style={{ margin: 0 }}>Map Analyzer Test Code</h3>
+                <button type="button" className="small" onClick={() => setShowMapModal(false)}>×</button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label>Analyzer *</label>
+                  <select value={mapMachineId} onChange={(e) => setMapMachineId(e.target.value)} style={{ width: '100%' }}>
+                    {machinesData.machines.map((m: any) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>Machine Code (HL7 OBX-3 / ASTM R-2) *</label>
+                  <input value={mapCode} onChange={(e) => setMapCode(e.target.value)} placeholder="e.g. HGB" style={{ width: '100%' }} />
+                </div>
+                <div>
+                  <label>Lab Parameter *</label>
+                  <SearchSelect
+                    value={mapParamId}
+                    onChange={setMapParamId}
+                    placeholder="Select parameter..."
+                    options={params.map((p: any) => ({ value: String(p.id), label: `${p.name} (${p.unit || '-'})` }))}
+                  />
+                </div>
+              </div>
+              <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+                <button type="button" onClick={() => setShowMapModal(false)}>Cancel</button>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={async () => {
+                    if (!mapMachineId || !mapCode.trim() || !mapParamId) {
+                      showToast('Analyzer, code, and parameter are required');
+                      return;
+                    }
+                    await apiFetch('/machine-integration/mappings', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        machine_id: Number(mapMachineId),
+                        machine_code: mapCode.trim(),
+                        parameter_id: Number(mapParamId),
+                      }),
+                    });
+                    showToast('Parameter mapping saved');
+                    setMapCode('');
+                    setShowMapModal(false);
+                    loadMachines();
+                  }}
+                >
+                  Save Mapping
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showIngestModal && (
+          <div className="modal-backdrop" onClick={() => setShowIngestModal(false)}>
+            <div className="modal-card" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+              <div className="between" style={{ marginBottom: 12 }}>
+                <h3 style={{ margin: 0 }}>Ingest / Simulate Analyzer Message</h3>
+                <button type="button" className="small" onClick={() => setShowIngestModal(false)}>×</button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div className="grid-2" style={{ gap: 8 }}>
+                  <div>
+                    <label>Analyzer</label>
+                    <select value={ingestMachineId} onChange={(e) => setIngestMachineId(e.target.value)} style={{ width: '100%' }}>
+                      {machinesData.machines.map((m: any) => (
+                        <option key={m.id} value={m.id}>{m.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label>Protocol</label>
+                    <select
+                      value={ingestProto}
+                      onChange={(e) => {
+                        const p = e.target.value;
+                        setIngestProto(p);
+                        if (p === 'ASTM') {
+                          setIngestPayload('H|\\^&|||ANALYZER\nP|1\nO|1|LAB-2611-0001-CBC\nR|1|^^^HGB|14.1|g/dL\nL|1|N');
+                        } else if (p === 'HL7') {
+                          setIngestPayload('MSH|^~\\&|ANALYZER|LAB|LABFLOW|LAB|20261206||ORU^R01|1001|P|2.3\nOBR|1||LAB-2611-0001-CBC|CBC\nOBX|1|NM|HGB||13.8|g/dL');
+                        }
+                      }}
+                      style={{ width: '100%' }}
+                    >
+                      <option value="HL7">HL7 v2</option>
+                      <option value="ASTM">ASTM</option>
+                      <option value="JSON">JSON</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label>Raw Payload</label>
+                  <textarea
+                    rows={6}
+                    value={ingestPayload}
+                    onChange={(e) => setIngestPayload(e.target.value)}
+                    style={{ width: '100%', fontFamily: 'monospace', fontSize: 12 }}
+                  />
+                </div>
+              </div>
+              <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+                <button type="button" onClick={() => setShowIngestModal(false)}>Cancel</button>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={async () => {
+                    const res = await apiFetch<any>('/machine-integration/ingest', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        machine_id: ingestMachineId ? Number(ingestMachineId) : null,
+                        protocol: ingestProto,
+                        raw_payload: ingestPayload,
+                      }),
+                    });
+                    showToast(res.summary || `Status: ${res.status}`);
+                    setShowIngestModal(false);
+                    loadMachines();
+                  }}
+                >
+                  Process Message
                 </button>
               </div>
             </div>

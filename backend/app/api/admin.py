@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.db.session import get_db
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from app.db.models import (
     User, Role, RolePermission, Location, WorkflowRule, NumberingSetting,
     PrintTemplate, RegistrationFieldSetting, AuditLog, Laboratory, WhatsAppTemplate,
@@ -168,7 +168,7 @@ def list_users(user: User = Depends(get_current_user), db: Session = Depends(get
                 cp = json.loads(u.custom_permissions_json)
             except Exception:
                 pass
-        is_online = bool(u.last_login_at and (datetime.utcnow() - u.last_login_at).total_seconds() < 900)
+        is_online = bool(u.last_login_at and (datetime.now(timezone.utc).replace(tzinfo=None) - u.last_login_at).total_seconds() < 900)
         out.append({
             "id": u.id,
             "username": u.username,
@@ -1594,7 +1594,7 @@ def agent_heartbeat(payload: AgentHeartbeatIn, db: Session = Depends(get_db)):
     if payload.hl7_port_status:
         a.hl7_port_status = payload.hl7_port_status
     a.status = "Online"
-    a.last_heartbeat_at = datetime.utcnow()
+    a.last_heartbeat_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     return {"ok": True, "lab_id": a.lab_id, "agent_id": a.id}
 
@@ -1640,7 +1640,7 @@ def export_lab_snapshot(lab_id: int, user: User = Depends(require_tadmin), db: S
     write_audit(db, user, "EXPORT_LAB_SNAPSHOT", "laboratory", lab.code)
     db.commit()
     return {
-        "exported_at": datetime.utcnow().isoformat(),
+        "exported_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         "laboratory": {"id": lab.id, "code": lab.code, "name": lab.name, "status": lab.status, "plan": lab.subscription_plan},
         "counts": {"patients": patients, "registrations": regs, "tests": tests},
         "users": users,

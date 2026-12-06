@@ -1006,6 +1006,104 @@ def test_master_catalog_ranges_administrator_label_and_six_doctor_pdf(client: Te
             assert rt_saved["test_interpretation"] == "Final test interpretation printed at last."
 
 
+def test_refresh_token_and_token_type_guard(client: TestClient):
+    login_res = client.post("/api/v1/auth/login", json={"username": "admin", "password": "admin123"})
+    assert login_res.status_code == 200
+    tokens = login_res.json()
+    assert "refresh_token" in tokens
+
+    bad_me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tokens['refresh_token']}"})
+    assert bad_me.status_code == 401
+
+    ref_res = client.post("/api/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
+    assert ref_res.status_code == 200
+    new_access = ref_res.json()["access_token"]
+    ok_me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new_access}"})
+    assert ok_me.status_code == 200 and ok_me.json()["username"] == "admin"
+
+
+def test_machine_integration_hl7_astm_mappings_and_exceptions(client: TestClient):
+    token = _login(client, "admin", "admin123")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # 1. Create analyzer + verify heartbeat & status toggle
+    m_res = client.post(
+        "/api/v1/qc/machines",
+        headers=headers,
+        json={"name": "Sysmex XN-1000 QA", "connection_type": "HL7 / TCP", "endpoint": "127.0.0.1:5000", "status": "Online"},
+    )
+    assert m_res.status_code == 200
+    mid = m_res.json()["id"]
+
+    hb = client.post(f"/api/v1/machine-integration/machines/{mid}/heartbeat", headers=headers)
+    assert hb.status_code == 200 and hb.json()["status"] == "Online"
+
+    st = client.patch(f"/api/v1/machine-integration/machines/{mid}/status", headers=headers, json={"status": "Offline"})
+    assert st.status_code == 200 and st.json()["status"] == "Offline"
+
+    # 2. Register a patient with CBC so we have a real sample barcode & Haemoglobin parameter
+    tests = client.get("/api/v1/msds/tests", headers=headers).json()
+    cbc = next(t for t in tests if t["code"] == "CBC")
+    reg_res = client.post(
+        "/api/v1/registrations",
+        headers=headers,
+        json={"name": "Machine Ingest Patient", "age_years": 30, "gender": "Male", "mobile": "0300-7778899", "test_ids": [cbc["id"]], "paid_amount": 0},
+    )
+    assert reg_res.status_code == 200
+    reg_id = reg_res.json()["registration_id"]
+
+    samples = client.get(f"/api/v1/samples?search={reg_res.json()['lab_number']}", headers=headers).json()
+    sample = samples[0]
+    barcode = sample["barcode"]
+
+    res_det = client.get(f"/api/v1/results/{reg_id}", headers=headers).json()
+    cbc_rt = next(t for t in res_det["tests"] if t["test_code"] == "CBC")
+    hb_param = next(p for p in cbc_rt["parameters"] if p["name"] == "Haemoglobin")
+
+    # 3. Map analyzer code HGB_ANALYZER -> Haemoglobin parameter
+    mp_res = client.post(
+        "/api/v1/machine-integration/mappings",
+        headers=headers,
+        json={"machine_id": mid, "machine_code": "HGB_ANALYZER", "parameter_id": hb_param["parameter_id"]},
+    )
+    assert mp_res.status_code == 200
+    mp_id = mp_res.json()["id"]
+
+    # 4. Ingest HL7 message with mapped code and verify result is populated + flagged
+    hl7_payload = f"MSH|^~\\&|SYSMEX|LAB|LABFLOW|LAB|20261206||ORU^R01|1|P|2.3\nOBR|1||{barcode}|CBC\nOBX|1|NM|HGB_ANALYZER||6.2|g/dL"
+    ing = client.post(
+        "/api/v1/machine-integration/ingest",
+        headers=headers,
+        json={"machine_id": mid, "protocol": "HL7", "raw_payload": hl7_payload},
+    )
+    assert ing.status_code == 200
+    assert ing.json()["status"] == "processed"
+    assert ing.json()["matched_count"] == 1
+    assert ing.json()["results"][0]["flag"] == "CL"
+
+    # 5. Ingest ASTM message with unmatched barcode -> creates MachineException, then resolve it
+    astm_bad = "H|\\^&|||SYSMEX\nP|1\nO|1|UNKNOWN-BARCODE-999\nR|1|^^^HGB_ANALYZER|13.5|g/dL\nL|1|N"
+    ing_bad = client.post(
+        "/api/v1/machine-integration/ingest",
+        headers=headers,
+        json={"machine_id": mid, "protocol": "ASTM", "raw_payload": astm_bad},
+    )
+    assert ing_bad.status_code == 200
+    assert ing_bad.json()["status"] == "exception"
+    ex_id = ing_bad.json()["exception_id"]
+
+    res_ex = client.post(
+        f"/api/v1/machine-integration/exceptions/{ex_id}/resolve",
+        headers=headers,
+        json={"resolution": "Verified test barcode"},
+    )
+    assert res_ex.status_code == 200 and res_ex.json()["status"] == "Resolved"
+
+    # Clean up mapping and machine
+    assert client.delete(f"/api/v1/machine-integration/mappings/{mp_id}", headers=headers).status_code == 200
+    assert client.delete(f"/api/v1/qc/machines/{mid}", headers=headers).status_code == 200
+
+
 
 
 

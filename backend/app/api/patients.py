@@ -1,4 +1,4 @@
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
 from typing import Optional, List
@@ -420,7 +420,7 @@ def create_registration(
 
     # Enforce Platform Master Admin monthly patient & sample quotas
     from app.db.models import LabSetting, Sample
-    month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    month_start = datetime.now(timezone.utc).replace(tzinfo=None).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     max_pat_row = db.query(LabSetting).filter(LabSetting.lab_id == user.lab_id, LabSetting.setting_key == "max_patients_monthly").first()
     if max_pat_row and max_pat_row.setting_value and max_pat_row.setting_value.isdigit() and int(max_pat_row.setting_value) > 0:
         cur_pats = db.query(Patient).filter(Patient.lab_id == user.lab_id, Patient.deleted_at.is_(None), Patient.created_at >= month_start).count()
@@ -511,7 +511,7 @@ def create_registration(
         db.flush()
 
     lab_number = _next_number(db, user.lab_id, "LAB", loc_id)
-    reg_dt = datetime.utcnow()
+    reg_dt = datetime.now(timezone.utc).replace(tzinfo=None)
     if payload.collected_at:
         try:
             reg_dt = datetime.fromisoformat(payload.collected_at)
@@ -845,7 +845,7 @@ def delete_patient(patient_id: int, user: User = Depends(get_current_user), db: 
                     status_code=400,
                     detail="Patient cannot be deleted until paid invoice amount is refunded",
                 )
-    pat.deleted_at = datetime.utcnow()
+    pat.deleted_at = datetime.now(timezone.utc).replace(tzinfo=None)
     write_audit(db, user, "DELETE_PATIENT", "patient", pat.mr_number, patient_id=pat.id)
     db.commit()
     return {"deleted": True}

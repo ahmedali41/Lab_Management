@@ -1,4 +1,4 @@
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from decimal import Decimal
 from io import BytesIO
 from typing import Optional, List
@@ -80,10 +80,10 @@ def update_sample_status(
         raise HTTPException(status_code=400, detail="Samples in Processing move to Completed automatically when results are entered")
     s.status = payload.status
     if payload.status == "Collected" and not s.collected_at:
-        s.collected_at = datetime.utcnow()
+        s.collected_at = datetime.now(timezone.utc).replace(tzinfo=None)
         s.collected_by = user.id
     if payload.status == "Received" and not s.received_at:
-        s.received_at = datetime.utcnow()
+        s.received_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.add(SampleEvent(sample_id=s.id, status=payload.status, note=payload.note, by_user=user.id))
     write_audit(db, user, "UPDATE_SAMPLE_STATUS", "sample", s.id, old_value=old_status, new_value=payload.status)
     db.commit()
@@ -156,7 +156,7 @@ def create_home_collection(
     db: Session = Depends(get_db),
 ):
     loc_id = resolve_location_scope(user, None) or 1
-    dt = datetime.fromisoformat(payload.slot_at) if payload.slot_at else datetime.utcnow()
+    dt = datetime.fromisoformat(payload.slot_at) if payload.slot_at else datetime.now(timezone.utc).replace(tzinfo=None)
     hc = HomeCollection(
         lab_id=user.lab_id,
         location_id=loc_id,

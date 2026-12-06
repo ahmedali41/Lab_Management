@@ -1,4 +1,4 @@
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
 from typing import Optional, List
@@ -202,7 +202,7 @@ def delete_payment(payment_id: int, user: User = Depends(get_current_user), db: 
     inv = pay.invoice
     inv.paid = max(Decimal("0.00"), Decimal(inv.paid) - Decimal(pay.amount))
     inv.balance = max(Decimal("0.00"), Decimal(inv.total) - inv.paid)
-    pay.deleted_at = datetime.utcnow()
+    pay.deleted_at = datetime.now(timezone.utc).replace(tzinfo=None)
     write_audit(db, user, "DELETE_PAYMENT", "payment", pay.id, old_value=str(pay.amount))
     db.commit()
     return {"deleted": True}
@@ -1456,7 +1456,7 @@ def create_generated_bill(payload: GeneratedBillCreateIn, user: User = Depends(g
         paid_amount=paid,
         balance_due=bal,
         status=st,
-        sent_at=datetime.utcnow() if payload.send_now else None,
+        sent_at=datetime.now(timezone.utc).replace(tzinfo=None) if payload.send_now else None,
         items_json=json.dumps(payload.rows),
     )
     db.add(gb)
@@ -1474,7 +1474,7 @@ def send_generated_bill(bill_id: int, user: User = Depends(get_current_user), db
         raise HTTPException(status_code=404, detail="Generated bill not found")
     if gb.status == "Generated":
         gb.status = "Sent"
-    gb.sent_at = datetime.utcnow()
+    gb.sent_at = datetime.now(timezone.utc).replace(tzinfo=None)
     write_audit(db, user, "SEND_GENERATED_BILL", gb.bill_type, gb.bill_number, new_value=gb.target_name)
     db.commit()
     return {"sent": True, "status": gb.status}

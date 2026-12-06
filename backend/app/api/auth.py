@@ -1,4 +1,4 @@
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -21,6 +21,10 @@ class LoginRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
 
 
 @router.post("/login")
@@ -49,7 +53,7 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
         if lab and lab.subscription_expiry and lab.subscription_expiry < date.today():
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Laboratory subscription has expired. Please contact platform administrator.")
 
-    user.last_login_at = datetime.utcnow()
+    user.last_login_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.add(LoginHistory(
         lab_id=user.lab_id,
         user_id=user.id,
@@ -131,3 +135,32 @@ def change_password(
     user.password_hash = hash_password(payload.new_password)
     db.commit()
     return {"message": "Password updated successfully"}
+
+
+@router.post("/refresh")
+def refresh_access_token(payload: RefreshTokenRequest, db: Session = Depends(get_db)):
+    from jose import JWTError, jwt
+    from app.core.config import settings
+
+    try:
+        decoded = jwt.decode(payload.refresh_token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        if decoded.get("type") != "refresh":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token type")
+        user_id = int(decoded.get("sub"))
+    except (JWTError, TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh token")
+
+    user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
+    if not user.role or user.role.code != "tadmin":
+        lab = db.query(Laboratory).filter(Laboratory.id == user.lab_id).first()
+        if lab and lab.status != "active":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Laboratory subscription is suspended")
+
+    token_data = {"sub": str(user.id), "lab_id": user.lab_id}
+    return {
+        "access_token": create_access_token(token_data),
+        "refresh_token": create_refresh_token(token_data),
+        "token_type": "bearer",
+    }

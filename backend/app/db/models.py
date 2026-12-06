@@ -1,4 +1,4 @@
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from decimal import Decimal
 from sqlalchemy import (
     Column, Integer, String, Text, Boolean, Date, DateTime, Numeric,
@@ -19,8 +19,8 @@ class Laboratory(Base):
     phone = Column(String(40), nullable=True)
     email = Column(String(120), nullable=True)
     address = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), onupdate=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class LabSetting(Base):
@@ -30,7 +30,7 @@ class LabSetting(Base):
     setting_key = Column(String(100), nullable=False)
     setting_value = Column(Text, nullable=True)
     is_locked = Column(Boolean, default=False, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), onupdate=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     __table_args__ = (UniqueConstraint("lab_id", "setting_key", name="uq_lab_setting"),)
 
 
@@ -47,7 +47,7 @@ class Location(Base):
     is_main = Column(Boolean, default=False, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
     security_amount = Column(Numeric(12, 2), nullable=True)  # NULL = unlimited
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     __table_args__ = (UniqueConstraint("lab_id", "code", name="uq_location_code"),)
 
 
@@ -84,7 +84,7 @@ class User(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     custom_permissions_json = Column(Text, nullable=True)  # {"allow": {...}, "deny": {...}}
     last_login_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     role = relationship("Role")
     location = relationship("Location")
     __table_args__ = (UniqueConstraint("lab_id", "username", name="uq_user_username"),)
@@ -99,7 +99,7 @@ class LoginHistory(Base):
     ip = Column(String(64), nullable=True)
     device = Column(String(200), nullable=True)
     success = Column(Boolean, default=True, nullable=False)
-    at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class DoctorGroup(Base):
@@ -122,7 +122,7 @@ class Doctor(Base):
     group_id = Column(Integer, ForeignKey("doctor_groups.id"), nullable=True)
     share_pct = Column(Numeric(5, 2), default=Decimal("10.00"), nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     group = relationship("DoctorGroup")
 
 
@@ -135,7 +135,7 @@ class Panel(Base):
     contact = Column(String(150), nullable=True)
     discount_pct = Column(Numeric(5, 2), nullable=False, default=Decimal("0.00"))
     is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     __table_args__ = (UniqueConstraint("lab_id", "code", name="uq_panel_code"),)
 
 
@@ -165,8 +165,8 @@ class Patient(Base):
     ticket_image_url = Column(String(255), nullable=True)
     ghcc_number = Column(String(80), nullable=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), onupdate=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     deleted_at = Column(DateTime, nullable=True)
     doctor = relationship("Doctor")
     panel = relationship("Panel")
@@ -199,7 +199,7 @@ class Test(Base):
     report_body_style = Column(String(40), nullable=False, default="Standard Table")
     allow_adhoc_parameter = Column(Boolean, default=True, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     deleted_at = Column(DateTime, nullable=True)
     category = relationship("TestCategory")
     __table_args__ = (UniqueConstraint("lab_id", "code", name="uq_test_code"),)
@@ -368,7 +368,7 @@ class Registration(Base):
     camp_id = Column(Integer, nullable=True)
     status = Column(String(30), nullable=False, default="Confirmed")
     registered_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    registered_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    registered_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     patient = relationship("Patient")
     doctor = relationship("Doctor")
     panel = relationship("Panel")
@@ -417,7 +417,7 @@ class Invoice(Base):
     total = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
     paid = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
     balance = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
-    issued_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    issued_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     registration = relationship("Registration")
     location = relationship("Location")
     __table_args__ = (UniqueConstraint("lab_id", "invoice_number", name="uq_inv_num"),)
@@ -434,7 +434,7 @@ class Payment(Base):
     received_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     approval_status = Column(String(20), nullable=False, default="Received")
     notes = Column(Text, nullable=True)
-    paid_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    paid_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     deleted_at = Column(DateTime, nullable=True)
     invoice = relationship("Invoice")
     location = relationship("Location")
@@ -451,7 +451,7 @@ class Expense(Base):
     amount = Column(Numeric(12, 2), nullable=False)
     recorded_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     expense_date = Column(Date, default=date.today, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class DoctorProfitLedger(Base):
@@ -463,7 +463,7 @@ class DoctorProfitLedger(Base):
     profit_amount = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
     paid_amount = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
     status = Column(String(30), nullable=False, default="Unpaid")
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     doctor = relationship("Doctor")
 
 
@@ -496,7 +496,7 @@ class Sample(Base):
     collected_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     collected_at = Column(DateTime, nullable=True)
     received_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     registration = relationship("Registration")
     location = relationship("Location")
 
@@ -508,7 +508,7 @@ class SampleEvent(Base):
     status = Column(String(30), nullable=False)
     note = Column(Text, nullable=True)
     by_user = Column(Integer, ForeignKey("users.id"), nullable=True)
-    at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class SampleRejection(Base):
@@ -518,7 +518,7 @@ class SampleRejection(Base):
     reason = Column(String(100), nullable=False)
     notes = Column(Text, nullable=True)
     rejected_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    rejected_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    rejected_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class HomeCollection(Base):
@@ -537,7 +537,7 @@ class HomeCollection(Base):
     amount_collected = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
     status = Column(String(30), nullable=False, default="Requested")
     remarks = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class Camp(Base):
@@ -551,7 +551,7 @@ class Camp(Base):
     staff_assigned = Column(Text, nullable=True)
     expenses = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
     status = Column(String(30), nullable=False, default="Active")
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class CampRate(Base):
@@ -578,7 +578,7 @@ class Result(Base):
     normal_range_text = Column(String(150), nullable=True)
     interpretation = Column(Text, nullable=True)
     entered_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    entered_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    entered_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     registration_test = relationship("RegistrationTest", back_populates="results")
     parameter = relationship("Parameter")
     __table_args__ = (UniqueConstraint("registration_test_id", "parameter_id", name="uq_regtest_param"),)
@@ -592,7 +592,7 @@ class ResultVersion(Base):
     new_value = Column(String(255), nullable=True)
     reason = Column(Text, nullable=True)
     changed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    changed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    changed_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class Verification(Base):
@@ -602,7 +602,7 @@ class Verification(Base):
     action = Column(String(30), nullable=False)
     comment = Column(Text, nullable=True)
     by_user = Column(Integer, ForeignKey("users.id"), nullable=True)
-    at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class CriticalResult(Base):
@@ -642,7 +642,7 @@ class ReportVersion(Base):
     reason = Column(Text, nullable=True)
     changed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     approved_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class Supplier(Base):
@@ -672,7 +672,7 @@ class PurchaseOrder(Base):
     total_amount = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
     notes = Column(Text, nullable=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     supplier = relationship("Supplier")
     location = relationship("Location")
     items = relationship("PurchaseOrderItem", back_populates="purchase_order", cascade="all, delete-orphan")
@@ -735,7 +735,7 @@ class StockTransaction(Base):
     to_location_id = Column(Integer, ForeignKey("locations.id"), nullable=True)
     reason = Column(Text, nullable=True)
     by_user = Column(Integer, ForeignKey("users.id"), nullable=True)
-    at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     batch = relationship("StockBatch")
 
 
@@ -802,7 +802,7 @@ class QCRun(Base):
     westgard_rule = Column(String(40), nullable=True)
     corrective_action = Column(Text, nullable=True)
     performed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    run_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    run_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     lot = relationship("QCLot")
     machine = relationship("Machine")
 
@@ -816,7 +816,36 @@ class MachineException(Base):
     raw_payload = Column(Text, nullable=False)
     status = Column(String(30), nullable=False, default="Pending")
     resolution = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
+
+
+class MachineTestMapping(Base):
+    __tablename__ = "machine_test_mappings"
+    id = Column(Integer, primary_key=True)
+    lab_id = Column(Integer, ForeignKey("laboratories.id", ondelete="CASCADE"), nullable=False)
+    machine_id = Column(Integer, ForeignKey("machines.id", ondelete="CASCADE"), nullable=False)
+    machine_code = Column(String(80), nullable=False)
+    parameter_id = Column(Integer, ForeignKey("parameters.id", ondelete="CASCADE"), nullable=False)
+    unit_override = Column(String(40), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
+    machine = relationship("Machine")
+    parameter = relationship("Parameter")
+    __table_args__ = (UniqueConstraint("machine_id", "machine_code", name="uq_machine_code"),)
+
+
+class MachineMessage(Base):
+    __tablename__ = "machine_messages"
+    id = Column(Integer, primary_key=True)
+    lab_id = Column(Integer, ForeignKey("laboratories.id", ondelete="CASCADE"), nullable=False)
+    machine_id = Column(Integer, ForeignKey("machines.id", ondelete="SET NULL"), nullable=True)
+    protocol = Column(String(30), nullable=False, default="HL7")
+    barcode = Column(String(80), nullable=True)
+    raw_payload = Column(Text, nullable=False)
+    status = Column(String(30), nullable=False, default="Processed")  # Processed, Exception
+    matched_count = Column(Integer, nullable=False, default=0)
+    summary = Column(Text, nullable=True)
+    received_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
+    machine = relationship("Machine")
 
 
 class AuditLog(Base):
@@ -833,7 +862,7 @@ class AuditLog(Base):
     new_value = Column(Text, nullable=True)
     ip = Column(String(64), nullable=True)
     device = Column(String(150), nullable=True)
-    at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     user = relationship("User")
 
 
@@ -911,7 +940,7 @@ class DiscountCard(Base):
     used_amount = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
     used_count = Column(Integer, nullable=False, default=0)
     is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class WhatsAppTemplate(Base):
@@ -937,7 +966,7 @@ class HardwareAgent(Base):
     hl7_port_status = Column(String(80), nullable=False, default="Listening")
     status = Column(String(30), nullable=False, default="Offline")  # Online | Offline
     last_heartbeat_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 
 class ClientLabPayment(Base):
@@ -949,7 +978,7 @@ class ClientLabPayment(Base):
     reference_no = Column(String(80), nullable=True)
     period_months = Column(Integer, nullable=False, default=1)
     notes = Column(Text, nullable=True)
-    paid_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    paid_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     recorded_by = Column(Integer, ForeignKey("users.id"), nullable=True)
 
 
@@ -976,7 +1005,7 @@ class PHCComplianceItem(Base):
     status = Column(String(30), nullable=False, default="Compliant")  # Compliant | In Progress | Pending
     due_date = Column(Date, nullable=True)
     evidence_note = Column(Text, nullable=True)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), onupdate=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     __table_args__ = (UniqueConstraint("lab_id", "standard_code", name="uq_phc_item"),)
 
 
@@ -999,5 +1028,5 @@ class GeneratedBill(Base):
     balance_due = Column(Numeric(12, 2), nullable=False, default=0)
     status = Column(String(30), nullable=False, default="Generated")  # Generated | Sent | Partial | Paid
     sent_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     items_json = Column(Text, nullable=True)  # JSON snapshot of patient rows in this bill

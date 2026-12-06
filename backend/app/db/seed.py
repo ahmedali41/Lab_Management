@@ -1,4 +1,4 @@
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from decimal import Decimal
 import json
 from sqlalchemy.orm import Session
@@ -80,6 +80,7 @@ def seed_database(db: Session):
         ("cashier", "Cashier"),
         ("tech", "Technician"),
         ("patho", "Pathologist"),
+        ("doctor", "Doctor"),
     ]
     roles = {}
     for rcode, rname in roles_data:
@@ -391,12 +392,12 @@ def seed_database(db: Session):
             rt = RegistrationTest(
                 registration_id=reg.id, test_id=t.id, rate=t.base_rate, rate_source="Center",
                 sample_type=t.sample_type, status=rt_status,
-                entered_at=datetime.utcnow() if rt_status in ("Approved", "Verified") else None,
-                approved_at=datetime.utcnow() if rt_status == "Approved" else None,
+                entered_at=datetime.now(timezone.utc).replace(tzinfo=None) if rt_status in ("Approved", "Verified") else None,
+                approved_at=datetime.now(timezone.utc).replace(tzinfo=None) if rt_status == "Approved" else None,
             )
             db.add(rt)
             db.flush()
-            smp = Sample(lab_id=lab.id, location_id=loc.id, registration_id=reg.id, registration_test_id=rt.id, barcode=f"{labno}-{tc}", sample_type=t.sample_type, container=t.container, status="Received", received_at=datetime.utcnow())
+            smp = Sample(lab_id=lab.id, location_id=loc.id, registration_id=reg.id, registration_test_id=rt.id, barcode=f"{labno}-{tc}", sample_type=t.sample_type, container=t.container, status="Received", received_at=datetime.now(timezone.utc).replace(tzinfo=None))
             db.add(smp)
 
             if mr == "MR-2604" and tc == "RBS":
@@ -411,7 +412,7 @@ def seed_database(db: Session):
                 db.flush()
                 db.add(CriticalResult(lab_id=lab.id, result_id=res.id))
                 rt.status = "Saved"
-                rt.entered_at = datetime.utcnow()
+                rt.entered_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         inv = Invoice(
             lab_id=lab.id, location_id=loc.id, invoice_number=invno, registration_id=reg.id,
@@ -422,13 +423,13 @@ def seed_database(db: Session):
         if paid > 0:
             db.add(Payment(lab_id=lab.id, location_id=loc.id, invoice_id=inv.id, amount=Decimal(str(paid)), method=method, received_by=users["admin"].id, approval_status=pstatus))
 
-        db.add(Report(lab_id=lab.id, registration_id=reg.id, report_number=rptno, status="Released" if mr == "MR-2604" else "Draft", version_no=1, released_at=datetime.utcnow() if mr == "MR-2604" else None))
+        db.add(Report(lab_id=lab.id, registration_id=reg.id, report_number=rptno, status="Released" if mr == "MR-2604" else "Draft", version_no=1, released_at=datetime.now(timezone.utc).replace(tzinfo=None) if mr == "MR-2604" else None))
 
     # 10. Corporate, Expenses, Home Collections, Camps
     db.add(CorporateClient(lab_id=lab.id, name="Packages Group (Pvt) Ltd", contact_person="HR Desk", phone="042-3577-9900", credit_limit=Decimal("500000"), billed=Decimal("138000"), paid=Decimal("100000"), balance=Decimal("38000")))
     db.add(CorporateClient(lab_id=lab.id, name="City School Network", contact_person="Admin", phone="042-3588-8800", credit_limit=Decimal("200000"), billed=Decimal("61500"), paid=Decimal("61500"), balance=Decimal("0")))
     db.add(Expense(lab_id=lab.id, location_id=locs["MAIN"].id, category="Reagents", description="Glucose kits — MedSupply", amount=Decimal("4200")))
-    db.add(HomeCollection(lab_id=lab.id, location_id=locs["GULBERG"].id, patient_name="Fatima Bibi — MR-2602", mobile="0321-4455667", address="Block H, Gulberg II", slot_at=datetime.utcnow(), collector_name="Bilal Ahmed", tests_summary="Blood Group, CBC", amount_collected=Decimal("900"), status="Received at Lab"))
+    db.add(HomeCollection(lab_id=lab.id, location_id=locs["GULBERG"].id, patient_name="Fatima Bibi — MR-2602", mobile="0321-4455667", address="Block H, Gulberg II", slot_at=datetime.now(timezone.utc).replace(tzinfo=None), collector_name="Bilal Ahmed", tests_summary="Blood Group, CBC", amount_collected=Decimal("900"), status="Received at Lab"))
 
     camp1 = Camp(lab_id=lab.id, location_id=locs["GULBERG"].id, name="Gulberg Community Camp", camp_date=date.today(), venue="Gulberg Park", staff_assigned="Bilal Ahmed, Fatima Noor", expenses=Decimal("5500"))
     db.add(camp1)
@@ -457,8 +458,8 @@ def seed_database(db: Session):
     db.add(TestStockLink(lab_id=lab.id, stock_item_id=st1.id, test_id=tests["BG"].id, qty_per_test=Decimal("1"), unit="pcs"))
 
     # 12. Machines, Equipment & QC
-    m1 = Machine(lab_id=lab.id, location_id=locs["MAIN"].id, name="Mindray BC-2800", connection_type="ASTM", endpoint="192.168.1.50:5000", status="Online", last_heartbeat=datetime.utcnow())
-    m2 = Machine(lab_id=lab.id, location_id=locs["MAIN"].id, name="Cobas c111", connection_type="HL7", endpoint="192.168.1.51:5001", status="Online", last_heartbeat=datetime.utcnow())
+    m1 = Machine(lab_id=lab.id, location_id=locs["MAIN"].id, name="Mindray BC-2800", connection_type="ASTM", endpoint="192.168.1.50:5000", status="Online", last_heartbeat=datetime.now(timezone.utc).replace(tzinfo=None))
+    m2 = Machine(lab_id=lab.id, location_id=locs["MAIN"].id, name="Cobas c111", connection_type="HL7", endpoint="192.168.1.51:5001", status="Online", last_heartbeat=datetime.now(timezone.utc).replace(tzinfo=None))
     db.add_all([m1, m2])
     db.flush()
 

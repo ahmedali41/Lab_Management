@@ -1,4 +1,4 @@
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from io import BytesIO
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -92,7 +92,7 @@ def get_worklist(
 
         # Urgent priority halves the SLA window
         sla_hours = max(1, max_tat // 2) if r.priority == "Urgent" else max_tat
-        elapsed_hrs = round((datetime.utcnow() - r.registered_at).total_seconds() / 3600.0, 1)
+        elapsed_hrs = round((datetime.now(timezone.utc).replace(tzinfo=None) - r.registered_at).total_seconds() / 3600.0, 1)
         all_done = all(rt.status in ("Verified", "Approved", "Completed") for rt in r.tests) if r.tests else False
         if all_done:
             sla_status = "Completed"
@@ -371,7 +371,7 @@ def save_test_results(
         rt.selected_notes_json = json.dumps([n for n in payload.selected_notes if str(n).strip()])
 
     pat = rt.registration.patient
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
 
     for pv in payload.parameters:
         param = db.query(Parameter).filter(Parameter.id == pv.parameter_id).first()
@@ -480,7 +480,7 @@ def verify_test_result(
         raise HTTPException(status_code=404, detail="Test registration not found")
     rt.status = "Verified"
     rt.verified_by = user.id
-    rt.verified_at = datetime.utcnow()
+    rt.verified_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.add(Verification(registration_test_id=rt.id, action="Verify", comment=payload.comment, by_user=user.id))
     write_audit(db, user, "VERIFY_RESULT", "registration_test", rt.id, patient_id=rt.registration.patient_id)
     db.commit()
@@ -530,7 +530,7 @@ def approve_test_result(
                     detail="Blocked by workflow rule: Unresolved QC failure exists for this test.",
                 )
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     rt.status = "Approved"
     rt.approved_by = user.id
     rt.approved_at = now
@@ -605,8 +605,8 @@ def record_critical_comm(
     c.method = payload.method
     c.notes = payload.notes
     c.notified_by = user.id
-    c.notified_at = datetime.utcnow()
-    c.acknowledged_at = datetime.utcnow()
+    c.notified_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    c.acknowledged_at = datetime.now(timezone.utc).replace(tzinfo=None)
     write_audit(db, user, "CRITICAL_COMMUNICATED", "critical_result", c.id, new_value=f"{payload.method} -> {payload.notified_to}")
     db.commit()
     return {"status": "Communicated"}
@@ -751,7 +751,7 @@ def _render_report_pdf_bytes(db: Session, rpt: Report, body_style: Optional[str]
         c.drawRightString(
             w - 40,
             56,
-            f"Approved: {rpt.approved_at.strftime('%d %b %Y %I:%M %p') if rpt.approved_at else 'Pending Verification'}   |   Printed: {datetime.utcnow().strftime('%d %b %Y %I:%M %p')}",
+            f"Approved: {rpt.approved_at.strftime('%d %b %Y %I:%M %p') if rpt.approved_at else 'Pending Verification'}   |   Printed: {datetime.now(timezone.utc).replace(tzinfo=None).strftime('%d %b %Y %I:%M %p')}",
         )
         c.drawRightString(
             w - 40,

@@ -1,0 +1,13 @@
+{
+  "name": "lab-management-platform",
+  "version": "5.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "cd backend && .\\.venv\\Scripts\\uvicorn.exe app.main:app --reload --port 8000",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "test": "cd backend && .\\.venv\\Scripts\\pytest.exe -q"
+  }
+}

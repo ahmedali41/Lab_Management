@@ -1,4 +1,4 @@
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -119,7 +119,7 @@ def _build_notifications(db: Session, user: User, scope_loc: Optional[int]) -> d
     )
     if scope_loc:
         tat_q = tat_q.filter(Registration.location_id == scope_loc)
-    now_dt = datetime.utcnow()
+    now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
     for rt in tat_q.order_by(Registration.registered_at.asc()).limit(40).all():
         max_tat = rt.test.tat_hours if rt.test and rt.test.tat_hours else 6
         sla = max(1, max_tat // 2) if rt.registration.priority == "Urgent" else max_tat

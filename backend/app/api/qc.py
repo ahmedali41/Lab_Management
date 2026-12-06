@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.db.session import get_db
-from app.db.models import User, QCLot, QCRun, Equipment, Machine, MachineException
+from app.db.models import User, QCLot, QCRun, Equipment, Machine, MachineException, MachineMessage, MachineTestMapping
 from app.core.security import get_current_user
 from app.services.rules_engine import evaluate_westgard
 from app.services.audit import write_audit
@@ -252,6 +252,10 @@ def delete_machine(machine_id: int, user: User = Depends(get_current_user), db: 
     m = db.query(Machine).filter(Machine.id == machine_id, Machine.lab_id == user.lab_id).first()
     if not m:
         raise HTTPException(status_code=404, detail="Machine not found")
+    db.query(MachineTestMapping).filter(MachineTestMapping.machine_id == m.id).delete()
+    db.query(MachineMessage).filter(MachineMessage.machine_id == m.id).update({"machine_id": None})
+    db.query(MachineException).filter(MachineException.machine_id == m.id).update({"machine_id": None})
+    db.query(QCRun).filter(QCRun.machine_id == m.id).update({"machine_id": None})
     db.delete(m)
     db.commit()
     return {"deleted": True}

@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -6,34 +7,11 @@ from app.core.config import settings
 from app.db.session import engine, Base, SessionLocal
 from app.db.seed import seed_database
 from app.api import auth, dashboard, patients, samples, results, accounting, stock, qc, msds, admin
-
-app = FastAPI(title=settings.APP_NAME, version="5.1.0")
-
-
-@app.middleware("http")
-async def add_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    return response
+from app.machine_integration import router as machine_integration_router
 
 
-os.makedirs("uploads/logos", exist_ok=True)
-os.makedirs("uploads/patients", exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-@app.on_event("startup")
-def on_startup():
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
     from sqlalchemy import text
     with engine.connect() as conn:
@@ -76,6 +54,32 @@ def on_startup():
         seed_database(db)
     finally:
         db.close()
+    yield
+
+
+app = FastAPI(title=settings.APP_NAME, version="5.1.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
+os.makedirs("uploads/logos", exist_ok=True)
+os.makedirs("uploads/patients", exist_ok=True)
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/health")
@@ -93,3 +97,4 @@ app.include_router(stock.router, prefix=settings.API_V1_PREFIX)
 app.include_router(qc.router, prefix=settings.API_V1_PREFIX)
 app.include_router(msds.router, prefix=settings.API_V1_PREFIX)
 app.include_router(admin.router, prefix=settings.API_V1_PREFIX)
+app.include_router(machine_integration_router, prefix=settings.API_V1_PREFIX)
